@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor użycia ChatGPT</title>
+<style>
+:root{color-scheme:light dark;font:15px/1.5 system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;padding:20px;background:Canvas;color:CanvasText}.wrap{max-width:760px;margin:auto}h1{font-size:1.35rem;margin:0 0 6px}.lead{margin:0 0 18px;color:color-mix(in srgb,CanvasText 72%,transparent)}.banner{padding:14px 16px;border:1px solid color-mix(in srgb,#bd7b00 55%,Canvas);border-radius:12px;background:color-mix(in srgb,#bd7b00 10%,Canvas);margin-bottom:16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.card{border:1px solid color-mix(in srgb,CanvasText 18%,Canvas);border-radius:12px;padding:14px}.card h2{font-size:1rem;margin:0 0 8px}.status{display:inline-block;font-weight:650;font-size:.88rem;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,#a44 15%,Canvas);margin-bottom:7px}.reason{margin:0;font-size:.9rem;color:color-mix(in srgb,CanvasText 80%,transparent)}.source{margin-top:16px;padding:12px;border-radius:10px;background:color-mix(in srgb,CanvasText 6%,Canvas);font-size:.88rem}.muted{color:color-mix(in srgb,CanvasText 65%,transparent)}button{font:inherit;padding:8px 12px;margin-top:12px;border-radius:8px;border:1px solid color-mix(in srgb,CanvasText 25%,Canvas);background:Canvas;color:CanvasText;cursor:pointer}button:hover{background:color-mix(in srgb,CanvasText 8%,Canvas)}#checked{font-size:.8rem}
+</style>
+</head>
+<body><main class="wrap">
+<h1>Monitor użycia ChatGPT</h1>
+<p class="lead">Sprawdzamy dostępność danych. Nie szacujemy wartości, których ChatGPT nie ujawnia.</p>
+<section class="banner"><strong>Co da się zmierzyć?</strong><br>Ta wtyczka nie otrzymuje z ChatGPT danych o bieżącej rozmowie ani limitach konta. Dlatego nie pokazuje wymyślonych procentów, tokenów ani limitów.</section>
+<section class="grid" id="fields" aria-live="polite"></section>
+<section class="source"><strong>Źródło i czas sprawdzenia</strong><p id="source" class="reason"></p><p id="checked" class="muted"></p><button id="refresh" type="button">Sprawdź ponownie</button></section>
+</main>
+<script>
+const labels={taskProgress:'Postęp zadania',accountLimits:'Limity konta',tokens:'Tokeny i kontekst',conversationState:'Stan bieżącej rozmowy'};
+const fields=document.querySelector('#fields');
+function render(data){fields.replaceChildren();for(const [key,item] of Object.entries(data.fields)){const card=document.createElement('article');card.className='card';const h=document.createElement('h2');h.textContent=labels[key]||key;const state=document.createElement('div');state.className='status';state.textContent=item.status==='unavailable'?'Niedostępne':'Dostępne';const reason=document.createElement('p');reason.className='reason';reason.textContent=item.reason||String(item.value);card.append(h,state,reason);fields.append(card)}document.querySelector('#source').textContent=data.source;document.querySelector('#checked').textContent='Sprawdzono: '+new Date(data.checkedAt).toLocaleString('pl-PL')}
+async function callTool(){const id=Math.floor(Math.random()*1e9);return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Brak odpowiedzi hosta')),10000);function listener(event){if(event.data?.id!==id)return;window.removeEventListener('message',listener);clearTimeout(timer);event.data.error?reject(new Error(event.data.error.message)):resolve(event.data.result)}window.addEventListener('message',listener);window.parent.postMessage({jsonrpc:'2.0',id,method:'tools/call',params:{name:'get_usage_data_status',arguments:{}}},'*')})}
+async function refresh(){document.querySelector('#refresh').disabled=true;try{const result=await callTool();render(result.structuredContent||JSON.parse(result.content?.[0]?.text||'{}'))}catch(error){document.querySelector('#source').textContent='Nie udało się odświeżyć: '+error.message}finally{document.querySelector('#refresh').disabled=false}}
+document.querySelector('#refresh').addEventListener('click',refresh);
+window.addEventListener('message',event=>{if(event.data?.method==='ui/notifications/tool-result'){const result=event.data.params?.result;if(result?.structuredContent)render(result.structuredContent)}});
+window.parent.postMessage({jsonrpc:'2.0',id:1,method:'ui/initialize',params:{appInfo:{name:'chatgpt-usage-monitor',version:'0.1.0'},appCapabilities:{availableDisplayModes:['fullscreen']}}},'*');
+window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/initialized',params:{}},'*');
+refresh();
+</script></body></html>
